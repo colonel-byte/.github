@@ -14,7 +14,8 @@ Caller example (release):
 ```yaml
 jobs:
   release:
-    uses: colonel-byte/.github/.github/workflows/zarf-release.yml@main
+    # check this repo's main for the newest commit SHA to pin
+    uses: colonel-byte/.github/.github/workflows/zarf-release.yml@<sha> # main
     permissions:
       contents: read
       id-token: write
