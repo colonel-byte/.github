@@ -1,0 +1,45 @@
+---
+name: Daily Image Cleanup
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: ghcr package path, e.g. zarf/local-path-provider
+        type: string
+        required: true
+      tags-pattern:
+        # The hash suffix is "-g" + an unambiguous abbreviation for the tip commit of parent
+        # https://git-scm.com/docs/git-describe#_examples
+        # TL;DR the default only hits the non-tagged versions, across all flavors
+        description: tag glob to delete
+        type: string
+        default: '*-g*-*'
+      keep-n-tagged:
+        description: number of matching tags to keep
+        type: number
+        default: 2
+
+jobs:
+  ghcr-cleanup-image:
+    name: ghcr cleanup action
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Delete old tags
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          packages: ${{ inputs.package }}
+          tags: ${{ inputs.tags-pattern }}
+          keep-n-tagged: ${{ inputs.keep-n-tagged }}
+          token: '${{ secrets.GITHUB_TOKEN }}'
+
+      - name: Validate images
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          packages: ${{ inputs.package }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          validate: true
+          delete-ghost-images: true
+          delete-orphaned-images: true

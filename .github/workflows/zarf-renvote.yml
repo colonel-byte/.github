@@ -1,0 +1,44 @@
+---
+name: Populate Renovate resources
+
+# The caller's job carries the `if: github.actor == 'renovate[bot]'` gate; this
+# workflow runs the caller repo's own ./.github/hack/zarf.sh, which holds the
+# package name, flavors, and yq splicing for that repo.
+on:
+  workflow_call:
+
+jobs:
+  resources:
+    name: renovate-config
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write # needed for keyless signing
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Configure gitsign
+        uses: chainguard-dev/actions/setup-gitsign@2993c8809dbe6a42dd25a9029084911611d971d2 # v1.8.3
+
+      - name: Install The Latest Release Version of Zarf
+        uses: zarf-dev/setup-zarf@10e539efed02f75ec39eb8823e22a5c795f492ae # v1.0.1
+
+      - name: Update manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        if: ${{ !startsWith(github.ref, 'refs/heads/renovate/') }}
+        run: |-
+          ./.github/hack/zarf.sh
+
+      - name: Commit & Push changes
+        uses: actions-js/push@968f4695ca558093eadb24ad83cc5891f47e0cdc # v1.6
+        with:
+          branch: ${{ github.head_ref }}
+          message: "chore(resources): updated resources files"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          author_name: renovate[bot]
+          author_email: <29139614+renovate[bot]@users.noreply.github.com>

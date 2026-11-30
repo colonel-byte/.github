@@ -1,0 +1,125 @@
+---
+name: Release Zarf Package
+
+on:
+  workflow_call:
+    inputs:
+      flavors:
+        description: JSON array of package flavors to build
+        type: string
+        default: '["upstream"]'
+      archs:
+        description: JSON array of architectures to build
+        type: string
+        default: '["amd64", "arm64"]'
+    secrets:
+      COSIGN_KEY:
+        required: true
+      COSIGN_PASS:
+        required: true
+      DOCKER_HUB_USER:
+        required: true
+      DOCKER_HUB_TOKEN:
+        required: true
+
+jobs:
+  info:
+    name: Determine build info
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Determine Build Tag
+        id: tag
+        env:
+          sha: ${{ github.sha }}
+          job: ${{ github.run_number }}
+        run: |-
+          echo "TAG=$(yq '.metadata.version' zarf.yaml)-$(echo $job-${sha:0:8})" >> $GITHUB_OUTPUT
+
+      - name: Get Git Tag Info
+        id: git-tag
+        run: |-
+          if ${{ startsWith(github.ref, 'refs/tags/') }}; then
+            echo "tag=$(echo ${{ github.ref }} | sed 's!refs/tags/!!g')"
+            echo "tag=$(echo ${{ github.ref }} | sed 's!refs/tags/!!g')" >> $GITHUB_OUTPUT
+          else
+            echo "TAG=''"
+            echo "TAG=''" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Output version
+        id: determine
+        run: |-
+          if [[ "${{ steps.git-tag.outputs.TAG }}" != "''" ]]; then
+            echo "version=${{ steps.git-tag.outputs.TAG }}"
+            echo "version=${{ steps.git-tag.outputs.TAG }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${{ steps.tag.outputs.TAG }}"
+            echo "version=${{ steps.tag.outputs.TAG }}" >> $GITHUB_OUTPUT
+          fi
+    outputs:
+      tag: ${{ steps.determine.outputs.version }}
+
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    needs:
+      - info
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        flavor: ${{ fromJSON(inputs.flavors) }}
+        arch: ${{ fromJSON(inputs.archs) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install The Latest Release Version of Zarf
+        uses: zarf-dev/setup-zarf@10e539efed02f75ec39eb8823e22a5c795f492ae # v1.0.1
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to Docker hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKER_HUB_USER }}
+          password: ${{ secrets.DOCKER_HUB_TOKEN }}
+
+      - name: Package Zarf package
+        run: |-
+          zarf package create --confirm . \
+            --architecture ${{ matrix.arch }} \
+            --flavor ${{ matrix.flavor }} \
+            --signing-key env://COSIGN_KEY \
+            --signing-key-pass ${{ secrets.COSIGN_PASS }}
+        env:
+          COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
+
+      - name: Publish Zarf package
+        run: |-
+          zarf package publish zarf-*.zst \
+            oci://ghcr.io/${{ github.repository_owner }}/zarf \
+            --key https://raw.githubusercontent.com/colonel-byte/.github/refs/heads/main/cosign.pub \
+            --with-build-machine-info=false
+
+      - name: Publish Zarf package, tagged commit
+        run: |-
+          zarf package publish zarf-*.zst \
+            oci://ghcr.io/${{ github.repository_owner }}/zarf \
+            --key https://raw.githubusercontent.com/colonel-byte/.github/refs/heads/main/cosign.pub \
+            --with-build-machine-info=false \
+            --tag ${{ needs.info.outputs.tag }}-${{ matrix.flavor }}

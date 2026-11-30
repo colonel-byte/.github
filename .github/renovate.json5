@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "reviewers": [
+    "team:maintainers",
+  ],
+  "platformAutomerge": true,
+  "semanticCommits": "enabled",
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "addLabels": [
+        "renovate/action"
+      ],
+      "groupName": "all-actions",
+      "groupSlug": "all-actions",
+      "matchPackageNames": [
+        "*"
+      ],
+      "automerge": true
+    }
+  ],
+  "dependencyDashboard": {
+    "enabled": true,
+    "autoclose": false,
+    "title": "Dependency Dashboard",
+    "header": "This issue lists Renovate updates and detected dependencies.",
+    "osvVulnerabilitySummary": "unresolved",
+    "reportAbandonment": true,
+    "pinned": false,
+    "customize": {}
+  }
+}
